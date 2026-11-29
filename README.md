@@ -187,8 +187,10 @@ individual skills directly with `npx skills add pixee/pixee-cli --skill <name>`:
   per-user device-flow login or the deployment's shared API key, bearer tokens for the REST API
   and the observability endpoints, credential precedence, and fixing exit-code-2 failures.
 - [`pixee-api`](./skills/pixee-api/SKILL.md) — the `pixee api` escape hatch and HAL discovery.
-- [`pixee-preferences`](./skills/pixee-preferences/SKILL.md) — read and write Pixee organization
-  preferences, and choose when short policy belongs there rather than in coding guidelines.
+- [`pixee-preferences`](./skills/pixee-preferences/SKILL.md) — read and write Pixee preferences at
+  the organization, project, and repository levels, preview the effective preferences a
+  repository's analysis receives, and choose when short policy belongs in preferences rather than
+  coding guidelines.
 - [`pixee-coding-guidelines`](./skills/pixee-coding-guidelines/SKILL.md) — list Pixee organization
   coding-guidelines documents, and choose when long standards belong there rather than in
   preferences.
