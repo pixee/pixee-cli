@@ -13,7 +13,7 @@ security backlog instead of growing it. Learn more at [pixee.ai](https://pixee.a
 This repository distributes `pixee`, the official command-line interface for the Pixee platform. It
 is intended for Pixee customers and gives authenticated access to the Pixee REST API through dedicated
 subcommands and a generic `pixee api` passthrough, and ships as an installable coding-agent plugin so
-tools like GitHub Copilot, VS Code, Cursor, Claude Code, and OpenAI Codex can drive it natively.
+tools like GitHub Copilot, VS Code, Cursor, Claude Code, OpenAI Codex, and Devin can drive it natively.
 
 ## Install
 
@@ -120,11 +120,11 @@ teach coding agents how to drive the CLI and are licensed separately under the A
 
 - [`plugin.json`](./plugin.json) at the repo root — the [Agent Plugins](https://agent-plugins.org)
   standard, read by VS Code and Cursor.
-- [`.claude-plugin/`](./.claude-plugin/) — Claude Code's plugin format, also read by GitHub Copilot CLI
-  and OpenAI Codex CLI. Its marketplace is named `pixee`, not `pixee-cli`, so future Pixee plugins can
+- [`.claude-plugin/`](./.claude-plugin/) — Claude Code's plugin format, also read by GitHub Copilot CLI,
+  OpenAI Codex CLI, and Devin. Its marketplace is named `pixee`, not `pixee-cli`, so future Pixee plugins can
   join the same marketplace without a naming collision.
 
-Pick the section for your agent below. All of them install the same 10 skills.
+Pick the section for your agent below. All of them install the same 15 skills.
 
 ### GitHub Copilot CLI
 
@@ -164,6 +164,18 @@ codex plugin add pixee-cli@pixee
 ```
 
 Requires Codex CLI 0.147.0 or later — earlier versions don't support portable Agent Plugin installs.
+
+### Devin
+
+```bash
+devin plugins install pixee/pixee-cli
+```
+
+Or from the Devin web app: **Customize → Plugins → Add plugin → From repository**, entering
+`pixee/pixee-cli`. Devin reads the Claude Code manifest without changes and exposes the skills as
+`/pixee-cli:<skill>`. Cloud sessions also need the `pixee` binary and your deployment's API key in the
+Devin environment, so install the `linux-x64` release in your environment setup and log in with
+`--token -` from a Devin secret.
 
 ### `npx skills` (fallback)
 
