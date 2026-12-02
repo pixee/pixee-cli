@@ -102,7 +102,10 @@ pixee repo preferences set (--from-file <path> | --content <string>) <repository
 - Content that ends inside a code block or HTML block that is never closed is refused by the
   server with `400` (exit 1).
 - Optimistic concurrency is handled internally: the CLI reads the level, then sends the save with
-  `If-Match: <etag>`. Agents and scripts never touch ETag headers directly.
+  `If-Match: <etag>`. Agents and scripts never touch ETag headers directly. That ETag protects
+  only `set`'s own read-then-write, not an earlier `get`: in a `get | <transform> | set`
+  pipeline, a save another writer makes after the `get` and before `set` reads the level is
+  overwritten with no 412.
 - On HTTP 412, the CLI exits 1 with a stderr line naming who saved the level since it was read,
   and when:
   `error: concurrent modification: {updated_by} saved {label} preferences at {updated_at}, after
@@ -110,8 +113,10 @@ pixee repo preferences set (--from-file <path> | --content <string>) <repository
   or `<owner/name> repository`. When the server does not name the writer, the line reads
   `error: concurrent modification: another writer updated {label} preferences between read and
   write; re-run to refresh`. Detect a conflict by checking that stderr contains
-  `concurrent modification:`; the line starts with the `error: ` label. Re-running typically
-  succeeds; if multiple writers race repeatedly, refresh and re-author against the latest content.
+  `concurrent modification:`; the line starts with the `error: ` label. A 412 means someone else
+  just saved, so re-sending the same content would overwrite their save. Re-read the level with
+  `get --content-only`, re-apply the change to that content (or re-author against it), then
+  `set` again.
 - A caller who may not edit the level exits 5 without sending the save (see [Access](#access)).
 - On success, output mirrors `get` (default header + body in text mode, full record in JSON
   mode).
@@ -317,24 +322,22 @@ Prefer Spring NamedParameterJdbcTemplate with :namedParameters.
 EOF
 )"
 
-# Round-trip through stdin (byte-identical when the transform is a no-op)
-pixee organization preferences get --content-only \
-  | sed 's/old-vendor/new-vendor/g' \
-  | pixee organization preferences set --from-file -
-
-# Retry the set on concurrent-modification conflicts only; fail on anything else
-set_with_retry() {
-  local err; err=$(mktemp)
+# Apply an edit command to the latest content and save the result. On a concurrent-modification
+# conflict, re-read and re-apply the edit instead of overwriting the save that caused the 412; fail
+# on anything else. A save landing between the `get` and `set`'s own read is still overwritten.
+edit_org_preferences() {
+  local doc err; doc=$(mktemp); err=$(mktemp)
   for attempt in 1 2 3; do
-    if pixee organization preferences set --from-file "$1" 2>"$err"; then
-      rm -f "$err"; return 0
+    pixee organization preferences get --content-only >"$doc" || break
+    "$@" <"$doc" >"$doc.edited" || break
+    if pixee organization preferences set --from-file "$doc.edited" 2>"$err"; then
+      rm -f "$doc" "$doc.edited" "$err"; return 0
     fi
     grep -q 'concurrent modification:' "$err" || break
-    sleep 1
   done
-  cat "$err" >&2; rm -f "$err"; return 1
+  cat "$err" >&2; rm -f "$doc" "$doc.edited" "$err"; return 1
 }
-set_with_retry ./pixee-preferences.md
+edit_org_preferences sed 's/old-vendor/new-vendor/g'
 
 # Set a project's preferences, which apply to every repository in the project
 pixee project preferences set "Payments" --from-file ./payments-preferences.md
@@ -376,7 +379,8 @@ pixee repo preferences regenerate pixee/pixee-platform
   long-form standards as coding guidelines instead of summarizing them. Draft the candidate
   document, route it through a human owner if the agent does not have authority to set
   policy at that level, then push via `--from-file` once approved.
-- Treat HTTP 412 as expected when multiple agents or humans edit concurrently. The friendly retry
-  message is the contract; retry the `set` call while stderr says `concurrent modification:`, or
-  refresh and re-author against the latest content. Don't retry other failures: an unclosed block
-  (`400`) or a missing permission (exit 5) fails the same way every time.
+- Treat HTTP 412 as expected when multiple agents or humans edit concurrently. It means someone
+  saved the level after `set` read it, and the message names who. Never re-send the same content:
+  re-read with `get --content-only`, re-apply the change (or re-author against the latest
+  content), then `set`. Don't retry other failures: an unclosed block (`400`) or a missing
+  permission (exit 5) fails the same way every time.
