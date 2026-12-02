@@ -151,6 +151,11 @@ Older binaries lack these commands, and on them `pixee repo integration --help` 
 `pixee repo` help instead of an error. Run it first: its usage line must read
 `pixee repo integration`, otherwise upgrade the CLI (see `pixee-shared`).
 
+## pixee repo preferences
+
+`pixee repo preferences` (a repository's own preferences, history, and effective-preferences
+preview) is covered by `../pixee-preferences/SKILL.md`.
+
 ## Uninstalled repositories
 
 A GitHub repository can be registered with Pixee without the Pixee GitHub App installed on it. It

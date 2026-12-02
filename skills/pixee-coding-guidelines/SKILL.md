@@ -42,8 +42,8 @@ analysis.
 
 Organizations with formal standards usually want both. Don't condense a long standard into
 preferences to fit their size cap; upload it, and promote only the few rules that must apply to
-every relevant finding into preferences, remembering that repositories with their own `PIXEE.md`
-don't see org preferences. See `../pixee-preferences/SKILL.md` for the full decision guide.
+every relevant finding into preferences. See `../pixee-preferences/SKILL.md` for the full decision
+guide.
 
 ## pixee organization coding-guidelines list
 
