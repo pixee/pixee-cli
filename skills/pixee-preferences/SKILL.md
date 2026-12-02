@@ -55,8 +55,9 @@ and a history of saved versions. The organization level's `org_id` is hardcoded 
 `<repository>` is a repository name, `owner/name`, or UUID, resolved as `pixee-repo` describes.
 
 Older binaries lack the project and repository commands and `history`, and reject content far
-shorter than 250,000 characters. On them `pixee project preferences --help` prints the parent `pixee project`
-help instead of an error. Run it first: its usage line must read `pixee project preferences`,
+shorter than 250,000 characters. On them `pixee project preferences --help` prints a parent
+command's help (`pixee project`, or `pixee` on binaries without `pixee project`) instead of an
+error. Run it first: its usage line must read `pixee project preferences`,
 otherwise upgrade the CLI (see `pixee-shared`). Against a server that predates these levels, the
 commands exit 1 naming the relation the server lacks: `Project <id> does not offer
 'preferences'`, `Repository <id> does not offer '<relation>'`, or `The server offers no 'versions'
