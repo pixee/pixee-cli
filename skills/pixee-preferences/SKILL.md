@@ -118,18 +118,18 @@ pixee repo preferences set (--from-file <path> | --content <string>) <repository
 ## pixee \<level\> preferences history
 
 ```
-pixee organization preferences history [--number <n>]
-pixee project preferences history [--number <n>] <project>
-pixee repo preferences history [--number <n>] <repository>
+pixee organization preferences history [--version-number <n>]
+pixee project preferences history [--version-number <n>] <project>
+pixee repo preferences history [--version-number <n>] <repository>
 ```
 
 - Lists the level's saved versions, newest first; pagination is followed transparently. Text
   output columns (tab-separated): `number`, `created_by`, `created_at`.
-- `--number <n>` prints that version instead: a `Version: <n>` / `Created: <iso> by <actor>`
-  header, a blank line, then the version's content verbatim. A number no version has exits 3; a
-  value that is not a positive integer exits 1 before any request.
-- `--output json` emits the versions as an array, or with `--number`, that version's record.
-  Each version carries `conflict_check` (see [Checking the result](#checking-the-result)).
+- `--version-number <n>` prints that version instead: a `Version: <n>` /
+  `Created: <iso> by <actor>` header, a blank line, then the version's content verbatim. A number
+  no version has exits 3; a value that is not a positive integer exits 1 before any request.
+- `--output json` emits the versions as an array, or with `--version-number`, that version's
+  record. Each version carries `conflict_check` (see [Checking the result](#checking-the-result)).
 
 ```
 2	kchen@pixee.ai	2026-11-24T15:40:52.006Z
@@ -232,8 +232,8 @@ A save of a level is also checked for statements that conflict within that level
 after the save returns. The product's editor shows the conflicting pairs; in the CLI,
 `history --json` gives each version's `conflict_check.status` (`pending`, `completed`, `not-run`,
 or `not-needed`) and, once completed, `conflict_check.conflict_count`;
-`history --number <n> --json` adds `conflict_check.conflicts`, each pair of statements with the
-reason they conflict. Both statements of a pair still apply, so reword one to resolve it.
+`history --version-number <n> --json` adds `conflict_check.conflicts`, each pair of statements
+with the reason they conflict. Both statements of a pair still apply, so reword one to resolve it.
 
 ## Preferences or coding guidelines?
 
@@ -344,7 +344,7 @@ pixee repo preferences set pixee/pixee-platform \
 
 # List a repository's saved versions, then print version 1
 pixee repo preferences history pixee/pixee-platform
-pixee repo preferences history pixee/pixee-platform --number 1
+pixee repo preferences history pixee/pixee-platform --version-number 1
 
 # See which statements reach the repository's analysis, and which were overridden and why
 pixee repo preferences preview pixee/pixee-platform
