@@ -105,11 +105,12 @@ pixee repo preferences set (--from-file <path> | --content <string>) <repository
   `If-Match: <etag>`. Agents and scripts never touch ETag headers directly.
 - On HTTP 412, the CLI exits 1 with a stderr line naming who saved the level since it was read,
   and when:
-  `concurrent modification: {updated_by} saved {label} preferences at {updated_at}, after this
-  command read them; re-run to refresh`, where `{label}` is `organization`, `<name> project`, or
-  `<owner/name> repository`. When the server does not name the writer, the line reads
-  `concurrent modification: another writer updated {label} preferences between read and write;
-  re-run to refresh`, so match on the `concurrent modification:` prefix. Re-running typically
+  `error: concurrent modification: {updated_by} saved {label} preferences at {updated_at}, after
+  this command read them; re-run to refresh`, where `{label}` is `organization`, `<name> project`,
+  or `<owner/name> repository`. When the server does not name the writer, the line reads
+  `error: concurrent modification: another writer updated {label} preferences between read and
+  write; re-run to refresh`. Detect a conflict by checking that stderr contains
+  `concurrent modification:`; the line starts with the `error: ` label. Re-running typically
   succeeds; if multiple writers race repeatedly, refresh and re-author against the latest content.
 - A caller who may not edit the level exits 5 without sending the save (see [Access](#access)).
 - On success, output mirrors `get` (default header + body in text mode, full record in JSON
