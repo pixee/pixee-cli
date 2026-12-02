@@ -204,14 +204,13 @@ Treat any use of MD5 or SHA1 for password hashing or signature verification as
 Treat weak random number generation in session ID creation, token generation, or CSRF token
 generation as **CRITICAL**.
 
-The following uses of weak primitives are **intentional** and should be marked
-**FALSE_POSITIVE**:
-- Weak random in our rate-limiting jitter logic in `src/middleware/rate_limit.py`: this
-  is not a security context, the jitter only spreads request retries.
-- MD5 in `src/cache/keys.py`: used as a fast non-cryptographic content-addressable cache
-  key, never to authenticate or sign data.
-- SHA1 in `src/legacy/etag.py`: used as an ETag fingerprint for HTTP caching, not for
-  authentication.
+- Mark weak random in our rate-limiting jitter logic in `src/middleware/rate_limit.py` as
+  **FALSE_POSITIVE**: it is intentional and not a security context, the jitter only spreads
+  request retries.
+- Mark MD5 in `src/cache/keys.py` as **FALSE_POSITIVE**: it is intentionally used as a fast
+  non-cryptographic content-addressable cache key, never to authenticate or sign data.
+- Mark SHA1 in `src/legacy/etag.py` as **FALSE_POSITIVE**: it is intentionally used as an ETag
+  fingerprint for HTTP caching, not for authentication.
 
 For password hashing, prefer Argon2id with our standard parameters (memory=64MB,
 iterations=3, parallelism=4).
@@ -235,11 +234,11 @@ considered **REMEDIABLE**. We have a safe eval wrapper pattern that can be appli
 automatically; do not mark findings of this rule as WONT_FIX by default.
 
 ### Disable
-Ignore findings for these rules:
-- Sonar `javasecurity:S2076` in `src/scripts/admin/`: internal CLI tooling, not exposed.
-- CodeQL `js/disabled-certificate-validation` in `test/`: TLS validation is disabled
-  against the test fixture server only.
-- Snyk `javascript/PrototypePollution` flagged on `devDependencies`: these never ship to
+- Ignore Sonar `javasecurity:S2076` findings in `src/scripts/admin/`: internal CLI tooling, not
+  exposed.
+- Ignore CodeQL `js/disabled-certificate-validation` findings in `test/`: TLS validation is
+  disabled against the test fixture server only.
+- Ignore Snyk `javascript/PrototypePollution` findings on `devDependencies`: these never ship to
   production bundles.
 
 ### Elevate
