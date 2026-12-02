@@ -94,6 +94,9 @@ pixee project preferences set (--from-file <path> | --content <string>) <project
 pixee repo preferences set (--from-file <path> | --content <string>) <repository>
 ```
 
+- `set` replaces the level's entire document with the given content; nothing is merged. Setting a
+  single statement removes every other statement at that level. To add or change a statement,
+  read the level with `get --content-only`, edit that content, then `set` the full result.
 - Exactly one of `--from-file` or `--content` is required; passing both, or neither, is a
   parse error (exit 1) before any network call.
 - `--from-file -` reads `content` from stdin, enabling get-transform-set pipelines.
@@ -310,10 +313,10 @@ pixee organization preferences get --json | jq -r '.updated_by'
 href=$(pixee organization preferences get --json | jq -r '._links.self.href')
 pixee api "$href"
 
-# Author offline and push from a file
+# Replace the whole level with a document authored offline
 pixee organization preferences set --from-file ./pixee-preferences.md
 
-# Compose inline from a heredoc for a quick one-off
+# Replace the whole level inline from a heredoc
 pixee organization preferences set --content "$(cat <<'EOF'
 # Risk Guidance
 
@@ -339,12 +342,15 @@ edit_org_preferences() {
 }
 edit_org_preferences sed 's/old-vendor/new-vendor/g'
 
-# Set a project's preferences, which apply to every repository in the project
+# Replace a project's preferences, which apply to every repository in the project
 pixee project preferences set "Payments" --from-file ./payments-preferences.md
 
-# Set one repository's own preferences
-pixee repo preferences set pixee/pixee-platform \
-  --content "ESAPI is not compatible with this repository; use our internal FooBar library to mitigate path traversal."
+# Add a statement to one repository's own preferences: read the level, append, save the full
+# result. Chain the steps so a failed read stops the flow instead of saving only the new statement
+pixee repo preferences get --content-only pixee/pixee-platform >./repo-preferences.md \
+  && printf '\n\n%s\n' "ESAPI is not compatible with this repository; use our internal FooBar library to mitigate path traversal." \
+    >>./repo-preferences.md \
+  && pixee repo preferences set pixee/pixee-platform --from-file ./repo-preferences.md
 
 # List a repository's saved versions, then print version 1
 pixee repo preferences history pixee/pixee-platform
@@ -365,7 +371,9 @@ pixee repo preferences regenerate pixee/pixee-platform
 
 - Author non-trivial preferences as a file (typically `pixee-preferences.md` in a repo root
   or an internal docs repo) and push with `--from-file`. Reserve `--content` for one-liners
-  and shell heredocs.
+  and shell heredocs that are meant to replace the whole level, such as a first save to an empty
+  one. Pushing a file replaces the level, including any edit made since in the web app, so unless
+  that file is the level's only source, start from `get --content-only` and carry over such edits.
 - Use `--content-only` when piping into editors, diffs, or `less`. Use `--output json` for
   programmatic inspection and HAL traversal.
 - Put each rule at the least specific level it holds for: organization-wide rules in the
@@ -377,8 +385,11 @@ pixee repo preferences regenerate pixee/pixee-platform
   MCP-connected knowledge bases), extract only the behavioral decisions described in
   [Preferences or coding guidelines?](#preferences-or-coding-guidelines); recommend uploading
   long-form standards as coding guidelines instead of summarizing them. Draft the candidate
-  document, route it through a human owner if the agent does not have authority to set
-  policy at that level, then push via `--from-file` once approved.
+  document from the level's current content (`get --content-only`), keeping that content as the
+  baseline, and route it through a human owner if the agent does not have authority to set policy
+  at that level. Once approved, re-read the level and diff it against the baseline: any difference
+  is another writer's save, so carry it into the draft, then push the full result via
+  `--from-file`.
 - Treat HTTP 412 as expected when multiple agents or humans edit concurrently. It means someone
   saved the level after `set` read it, and the message names who. Never re-send the same content:
   re-read with `get --content-only`, re-apply the change (or re-author against the latest
