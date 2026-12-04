@@ -115,7 +115,7 @@ pixee repo preferences set (--from-file <path> | --content <string>) [--if-match
 - Content over 250,000 characters is rejected client-side before the round-trip with the
   observed character count in the error.
 - Content that ends inside a code block or HTML block that is never closed is refused by the
-  server with `400` (exit 1).
+  server with `400` (exit 1), and the CLI prints the server's reason on stdout, not stderr.
 - `--if-match <etag>` saves only if the level is still the version `etag` names: pass the `etag`
   of the `get --with-etag` the new content was written from. The CLI sends it as `If-Match` without
   reading the level itself, so a save anyone made since that `get` answers 412 and nothing is
@@ -365,24 +365,21 @@ EOF
 
 # Apply an edit command to the level and save the result only if nobody saved since the read. On a
 # concurrent-modification conflict, re-read and re-apply the edit instead of overwriting the save
-# that caused the 412; fail on anything else. A server from before ISS-9320 prints no etag for a
-# never-saved organization level, so that first save falls back to a plain `set`, which guards only
-# its own read and write: a save made between the `get` and the `set` is overwritten.
+# that caused the 412; fail on anything else. `set`'s stdout is kept with its stderr because a 400
+# for an unclosed block prints its reason on stdout.
 edit_org_preferences() {
-  local level doc err etag; level=$(mktemp); doc=$(mktemp); err=$(mktemp)
+  local level doc out etag; level=$(mktemp); doc=$(mktemp); out=$(mktemp)
   for attempt in 1 2 3; do
-    pixee organization preferences get --json >"$level" || break
-    jq -j '.content // ""' "$level" >"$doc" || break
-    etag=$(jq -r '.etag // empty' "$level") || break
+    pixee organization preferences get --with-etag >"$level" || break
+    jq -j '.level.content // ""' "$level" >"$doc" || break
+    etag=$(jq -r .etag "$level") || break
     "$@" <"$doc" >"$doc.edited" || break
-    if [ -n "$etag" ]; then
-      pixee organization preferences set --from-file "$doc.edited" --if-match "$etag" 2>"$err"
-    else
-      pixee organization preferences set --from-file "$doc.edited" 2>"$err"
-    fi && { rm -f "$level" "$doc" "$doc.edited" "$err"; return 0; }
-    grep -q 'concurrent modification:' "$err" || break
+    if pixee organization preferences set --from-file "$doc.edited" --if-match "$etag" >"$out" 2>&1; then
+      rm -f "$level" "$doc" "$doc.edited" "$out"; return 0
+    fi
+    grep -q 'concurrent modification:' "$out" || break
   done
-  cat "$err" >&2; rm -f "$level" "$doc" "$doc.edited" "$err"; return 1
+  cat "$out" >&2; rm -f "$level" "$doc" "$doc.edited" "$out"; return 1
 }
 edit_org_preferences sed 's/old-vendor/new-vendor/g'
 
