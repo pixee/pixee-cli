@@ -2,7 +2,7 @@
 name: pixee-preferences
 description: "Read and write Pixee preferences at the organization, project, and repository levels, preview the effective preferences a repository's analysis receives, and choose when short policy belongs in preferences rather than coding guidelines."
 license: Apache-2.0
-compatibility: Requires the pixee CLI and jq binaries on PATH
+compatibility: Requires the pixee CLI binary on PATH
 metadata:
   version: 1.0.0
   openclaw:
@@ -10,7 +10,6 @@ metadata:
     requires:
       bins:
         - pixee
-        - jq
     cliHelp: "pixee organization preferences --help"
 ---
 
