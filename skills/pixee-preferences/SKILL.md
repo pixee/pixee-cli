@@ -2,7 +2,7 @@
 name: pixee-preferences
 description: "Read and write Pixee preferences at the organization, project, and repository levels, preview the effective preferences a repository's analysis receives, and choose when short policy belongs in preferences rather than coding guidelines."
 license: Apache-2.0
-compatibility: Requires the pixee CLI binary on PATH
+compatibility: Requires the pixee CLI and jq binaries on PATH
 metadata:
   version: 1.0.0
   openclaw:
@@ -10,6 +10,7 @@ metadata:
     requires:
       bins:
         - pixee
+        - jq
     cliHelp: "pixee organization preferences --help"
 ---
 
@@ -92,10 +93,11 @@ pixee repo preferences get [--content-only] <repository>
   write a single line to stderr: `no organization preferences set`, `no project preferences set`,
   or `no repository preferences set`. `--json` prints the level without `content`, `version`,
   `updated_at`, or `updated_by`, but with its `etag`, so the first save is guarded like any other.
-  Branch on this for fresh-level flows. A server that predates the project and repository levels
-  answers a never-saved organization level with no body, so `--json` prints nothing there either
-  and there is no `etag`: make the first save a plain `set`, which the CLI then sends as
-  create-only (`If-None-Match: *`), so it still fails if someone saved first.
+  Branch on this for fresh-level flows. A server from before ISS-9320 "Advertise a HAL-FORMS
+  Template on Organization Preferences" answers a never-saved organization level with `204` and
+  no body, so `--json` prints nothing there either and there is no `etag`: make the first save a
+  plain `set`. It guards only its own read and write, sending `If-None-Match: *` while the level is
+  still unsaved, so a save made between the `get` and the `set` is overwritten.
 
 ## pixee \<level\> preferences set
 
@@ -152,7 +154,9 @@ Edit a level as one read, then one guarded save:
    and its `etag`. Extract the content with `jq -j '.content // ""'`, which writes it
    byte-for-byte; `jq -r` appends a newline.
 2. Edit that content, however long it takes: by a script, by an agent, or by a person in an editor.
-3. `pixee <level> preferences set --from-file <edited> --if-match <etag>`.
+3. `pixee <level> preferences set --from-file <edited> --if-match <etag>`. The double quotes are
+   part of the `etag`, and the shell strips bare ones, so quote a value typed by hand:
+   `--if-match '"dac4fbfb…"'`. A variable needs only its own quotes: `--if-match "$etag"`.
 4. On a concurrent-modification error, start again from step 1 with the other writer's save.
 
 `--if-match` makes the 412 cover the whole edit: a save made by anyone after step 1, in the web
@@ -362,15 +366,17 @@ EOF
 
 # Apply an edit command to the level and save the result only if nobody saved since the read. On a
 # concurrent-modification conflict, re-read and re-apply the edit instead of overwriting the save
-# that caused the 412; fail on anything else.
+# that caused the 412; fail on anything else. A server from before ISS-9320 prints no etag for a
+# never-saved organization level, so that first save falls back to a plain `set`.
 edit_org_preferences() {
-  local level doc err; level=$(mktemp); doc=$(mktemp); err=$(mktemp)
+  local level doc err etag guard; level=$(mktemp); doc=$(mktemp); err=$(mktemp)
   for attempt in 1 2 3; do
     pixee organization preferences get --json >"$level" || break
     jq -j '.content // ""' "$level" >"$doc" || break
+    etag=$(jq -r '.etag // empty' "$level") || break
+    guard=(); [ -n "$etag" ] && guard=(--if-match "$etag")
     "$@" <"$doc" >"$doc.edited" || break
-    if pixee organization preferences set --from-file "$doc.edited" \
-      --if-match "$(jq -r .etag "$level")" 2>"$err"; then
+    if pixee organization preferences set --from-file "$doc.edited" "${guard[@]}" 2>"$err"; then
       rm -f "$level" "$doc" "$doc.edited" "$err"; return 0
     fi
     grep -q 'concurrent modification:' "$err" || break
