@@ -121,6 +121,8 @@ pixee repo preferences set (--from-file <path> | --content <string>) [--if-match
   reading the level itself, so a save anyone made since that `get` answers 412 and nothing is
   written. The value must be the `etag` as printed, double quotes included, and from a `get` of the
   same level by the same caller; anything not shaped like an `etag` exits 1 before any request.
+  That includes a weak `etag` (`W/"…"`), such as one a proxy weakened on the way from the server,
+  and retrying won't help.
 - Without `--if-match`, `set` reads the level and sends that read's ETag, which guards only `set`'s
   own read-then-write. Use it only to replace a level outright, with content written without
   regard to what the level held.
