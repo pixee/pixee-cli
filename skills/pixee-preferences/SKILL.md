@@ -116,34 +116,17 @@ pixee repo preferences set (--from-file <path> | --content <string>) [--if-match
   observed character count in the error.
 - Content that ends inside a code block or HTML block that is never closed is refused by the
   server with `400` (exit 1), and the CLI prints the server's reason on stdout, not stderr.
-- `--if-match <etag>` saves only if the level is still the version `etag` names: pass the `etag`
-  of the `get --with-etag` the new content was written from. The CLI sends it as `If-Match` without
-  reading the level itself, so a save anyone made since that `get` answers 412 and nothing is
-  written. The value must be the `etag` as printed, double quotes included, and from a `get` of the
-  same level by the same caller; anything not shaped like an `etag` exits 1 before any request.
-  That includes a weak `etag` (`W/"…"`), such as one a proxy weakened on the way from the server,
-  and retrying won't help.
+- `--if-match <etag>` saves only if the level is still the version `etag` names, as
+  [Editing a level](#editing-a-level) uses it. The CLI sends it as `If-Match` without reading the
+  level itself, so a save anyone made since the `get` the `etag` came from answers 412 and nothing
+  is written. Anything not shaped like an `etag` exits 1 before any request. That includes a weak
+  `etag` (`W/"…"`), such as one a proxy weakened on the way from the server, and retrying won't
+  help.
 - Without `--if-match`, `set` reads the level and sends that read's ETag, which guards only `set`'s
   own read-then-write. Use it only to replace a level outright, with content written without
   regard to what the level held.
-- On HTTP 412, the CLI exits 1 with a stderr line, where `{label}` is `organization`,
-  `<name> project`, or `<owner/name> repository`:
-  - with `--if-match`: `error: concurrent modification: {label} preferences no longer match the
-    --if-match ETag; {updated_by} saved them last, at {updated_at}; get them again and redo the
-    edit`. The `; {updated_by} saved them last, at {updated_at}` part is absent when the server
-    does not name the writer, such as when the level has still never been saved.
-  - without it: `error: concurrent modification: {updated_by} saved {label} preferences at
-    {updated_at}, after this command read them; re-run to refresh`, or, when the server does not
-    name the writer, `error: concurrent modification: another writer updated {label} preferences
-    between read and write; re-run to refresh`.
-
-  Detect a conflict by checking that stderr contains `concurrent modification:`; the line starts
-  with the `error: ` label. A 412 almost always means someone else saved. Run `get --with-etag` again,
-  re-apply the change to its `level.content` (or re-author against it), then `set --if-match` its new
-  `etag`. Re-sending the same content without `--if-match` would overwrite their save, and the
-  same `--if-match` fails again.
-- A caller who may not edit the level exits 5 (see [Access](#access)): without `--if-match`
-  before sending the save, with it when the server refuses the save.
+- On HTTP 412, the CLI exits 1 with a stderr line containing `concurrent modification:`; recover as
+  step 4 of [Editing a level](#editing-a-level) describes.
 - On success, output mirrors `get` (default header + body in text mode, full record in JSON
   mode), except that `set` prints no `etag`, so the next edit starts from a new `get --with-etag`.
 
@@ -155,13 +138,16 @@ Edit a level as one read, then one guarded save:
    never-saved level) and its `etag`. Extract the content with `jq -j '.level.content // ""'`,
    which writes it byte-for-byte; `jq -r` appends a newline.
 2. Edit that content, however long it takes: by a script, by an agent, or by a person in an editor.
-3. `pixee <level> preferences set --from-file <edited> --if-match <etag>`. The double quotes are
-   part of the `etag`, and the shell strips bare ones, so quote a value typed by hand:
-   `--if-match '"dac4fbfb…"'`. A variable needs only its own quotes: `--if-match "$etag"`.
-4. On a concurrent-modification error, start again from step 1 with the other writer's save.
-
-`--if-match` makes the 412 cover the whole edit: a save made by anyone after step 1, in the web
-app or the CLI, fails step 3 and writes nothing, instead of being overwritten.
+3. `pixee <level> preferences set --from-file <edited> --if-match <etag>`, with the `etag` from
+   step 1. An `etag` holds only for the caller that read it, so whoever saves runs step 1
+   themselves. The double quotes are part of the `etag`, and the shell strips bare ones, so quote a
+   value typed by hand: `--if-match '"dac4fbfb…"'`. A variable needs only its own quotes:
+   `--if-match "$etag"`.
+4. On a 412, whose stderr contains `concurrent modification:`, someone almost always saved since
+   step 1. Start again from step 1: re-apply the change to the new `level.content` (or re-author
+   against it) and save with the new `etag`. Re-sending the same content with the same `etag` fails
+   the same way, and without `--if-match` it would overwrite their save. Don't retry a `400` (an
+   unclosed block) or an exit 5 (see [Access](#access)): they fail the same way every time.
 
 ## pixee \<level\> preferences history
 
@@ -434,14 +420,8 @@ pixee repo preferences regenerate pixee/pixee-platform
   long-form standards as coding guidelines instead of summarizing them. Draft the candidate
   document from the level's current `content` (`get --json`), keeping that content as the
   baseline, and route it through a human owner if the agent does not have authority to set policy
-  at that level. An `etag` holds only for the caller that read it, so whoever saves takes their
-  own: once approved, the saver runs `get --with-etag`, diffs its `level.content` against the
-  baseline and carries any difference (another writer's save) into the draft, then pushes the full
-  result via `--from-file` with `--if-match` that read's `etag`.
-- Treat HTTP 412 as expected when multiple agents or humans edit concurrently. It almost always
-  means someone saved the level after the read the save was based on, and the message names who
-  saved last; otherwise the `etag` came from another caller, or from before the caller's role
-  changed. Never re-send the same content: re-read with `get --with-etag`, re-apply the change (or
-  re-author against the latest content), then `set --if-match` the new `etag`. Don't retry other
-  failures: an unclosed block (`400`) or a missing permission (exit 5) fails the same way every
-  time.
+  at that level. Once approved, the saver edits the level as [Editing a level](#editing-a-level)
+  describes: in step 2, diff its `level.content` against the baseline and carry any difference
+  (another writer's save) into the draft, then save the full result via `--from-file`.
+- Treat HTTP 412 as expected when multiple agents or humans edit concurrently, and recover as step 4
+  of [Editing a level](#editing-a-level) describes.
