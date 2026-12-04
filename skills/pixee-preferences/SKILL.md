@@ -353,12 +353,13 @@ EOF
 
 # Apply an edit command to the level and save the result only if nobody saved since the read. On a
 # concurrent-modification conflict, re-read and re-apply the edit instead of overwriting the save
-# that caused the 412; fail on anything else. `set`'s stdout is kept with its stderr because a 400
-# for an unclosed block prints its reason on stdout.
+# that caused the 412; fail on anything else. The CLI prints a problem response's reason on stdout,
+# so a failed `get` or `set` reports what it wrote to both stdout and stderr.
 edit_org_preferences() {
   local level doc out etag; level=$(mktemp); doc=$(mktemp); out=$(mktemp)
   for attempt in 1 2 3; do
-    pixee organization preferences get --with-etag >"$level" || break
+    : >"$out"
+    pixee organization preferences get --with-etag >"$level" 2>"$out" || { cat "$level" >>"$out"; break; }
     jq -j '.level.content // ""' "$level" >"$doc" || break
     etag=$(jq -r .etag "$level") || break
     "$@" <"$doc" >"$doc.edited" || break
