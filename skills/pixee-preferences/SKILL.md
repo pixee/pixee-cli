@@ -92,7 +92,10 @@ pixee repo preferences get [--content-only] <repository>
   write a single line to stderr: `no organization preferences set`, `no project preferences set`,
   or `no repository preferences set`. `--json` prints the level without `content`, `version`,
   `updated_at`, or `updated_by`, but with its `etag`, so the first save is guarded like any other.
-  Branch on this for fresh-level flows.
+  Branch on this for fresh-level flows. A server that predates the project and repository levels
+  answers a never-saved organization level with no body, so `--json` prints nothing there either
+  and there is no `etag`: make the first save a plain `set`, which the CLI then sends as
+  create-only (`If-None-Match: *`), so it still fails if someone saved first.
 
 ## pixee \<level\> preferences set
 
@@ -139,8 +142,7 @@ pixee repo preferences set (--from-file <path> | --content <string>) [--if-match
 - A caller who may not edit the level exits 5 (see [Access](#access)): without `--if-match`
   before sending the save, with it when the server refuses the save.
 - On success, output mirrors `get` (default header + body in text mode, full record in JSON
-  mode), except that the JSON carries no `etag`: the server sends none with a save, so the next
-  edit starts from a new `get --json`.
+  mode), except that `set` prints no `etag`, so the next edit starts from a new `get --json`.
 
 ## Editing a level
 
@@ -424,13 +426,16 @@ pixee repo preferences regenerate pixee/pixee-platform
   MCP-connected knowledge bases), extract only the behavioral decisions described in
   [Preferences or coding guidelines?](#preferences-or-coding-guidelines); recommend uploading
   long-form standards as coding guidelines instead of summarizing them. Draft the candidate
-  document from the level's current `content` (`get --json`), keeping that read's `etag`, and
-  route it through a human owner if the agent does not have authority to set policy at that level.
-  Once approved, push the full result via `--from-file` with `--if-match` that `etag`. A 412 means
-  another writer saved since the draft began: re-read the level, carry their change into the
-  draft, and save with the new `etag`.
-- Treat HTTP 412 as expected when multiple agents or humans edit concurrently. It means someone
-  saved the level after the read the save was based on, and the message names who saved last. Never re-send
-  the same content: re-read with `get --json`, re-apply the change (or re-author against the
-  latest content), then `set --if-match` the new `etag`. Don't retry other failures: an unclosed
-  block (`400`) or a missing permission (exit 5) fails the same way every time.
+  document from the level's current `content` (`get --json`), keeping that content as the
+  baseline, and route it through a human owner if the agent does not have authority to set policy
+  at that level. An `etag` holds only for the caller that read it, so whoever saves takes their
+  own: once approved, the saver runs `get --json`, diffs its `content` against the baseline and
+  carries any difference (another writer's save) into the draft, then pushes the full result via
+  `--from-file` with `--if-match` that read's `etag`.
+- Treat HTTP 412 as expected when multiple agents or humans edit concurrently. It almost always
+  means someone saved the level after the read the save was based on, and the message names who
+  saved last; otherwise the `etag` came from another caller, or from before the caller's role
+  changed. Never re-send the same content: re-read with `get --json`, re-apply the change (or
+  re-author against the latest content), then `set --if-match` the new `etag`. Don't retry other
+  failures: an unclosed block (`400`) or a missing permission (exit 5) fails the same way every
+  time.
