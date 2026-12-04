@@ -63,6 +63,10 @@ commands exit 1 naming the relation the server lacks: `Project <id> does not off
 'preferences'`, `Repository <id> does not offer '<relation>'`, or `The server offers no 'versions'
 relation for organization preferences.`
 
+Binaries that have these commands but predate `set --if-match` print no `--if-match` line in
+`pixee organization preferences set --help`; upgrade the CLI before editing a level as
+[Editing a level](#editing-a-level) describes.
+
 Admins can also edit each level in the Pixee web app: the organization's *Settings → Preferences*
 page, and the Preferences tab of a project's or a repository's details page. The CLI and the web
 app write the same documents.
@@ -81,49 +85,76 @@ pixee repo preferences get [--content-only] <repository>
   `content` body emitted verbatim with no synthetic trailing newline.
 - `--content-only` prints the body alone, byte-for-byte. Designed for piping into a file,
   `less`, `bat`, or a diff tool. No header, no trailing newline added.
-- `--output json` (or `--json`) emits the full record including the HAL `_links` envelope.
-  See `../pixee-api/SKILL.md` for HAL conventions; do not restate them in scripts.
-- When a level has never been saved, the command exits 0 with no stdout and writes a single line
-  to stderr: `no organization preferences set`, `no project preferences set`, or
-  `no repository preferences set`. Branch on this for fresh-level flows.
+- `--output json` (or `--json`) emits the full record including the HAL `_links` envelope and
+  `etag`, the level's version as `set --if-match` takes it, double quotes included (`jq -r .etag`
+  keeps them). See `../pixee-api/SKILL.md` for HAL conventions; do not restate them in scripts.
+- When a level has never been saved, text mode and `--content-only` exit 0 with no stdout and
+  write a single line to stderr: `no organization preferences set`, `no project preferences set`,
+  or `no repository preferences set`. `--json` prints the level without `content`, `version`,
+  `updated_at`, or `updated_by`, but with its `etag`, so the first save is guarded like any other.
+  Branch on this for fresh-level flows.
 
 ## pixee \<level\> preferences set
 
 ```
-pixee organization preferences set (--from-file <path> | --content <string>)
-pixee project preferences set (--from-file <path> | --content <string>) <project>
-pixee repo preferences set (--from-file <path> | --content <string>) <repository>
+pixee organization preferences set (--from-file <path> | --content <string>) [--if-match <etag>]
+pixee project preferences set (--from-file <path> | --content <string>) [--if-match <etag>] <project>
+pixee repo preferences set (--from-file <path> | --content <string>) [--if-match <etag>] <repository>
 ```
 
 - `set` replaces the level's entire document with the given content; nothing is merged. Setting a
   single statement removes every other statement at that level. To add or change a statement,
-  read the level with `get --content-only`, edit that content, then `set` the full result.
+  edit the level as [Editing a level](#editing-a-level) describes.
 - Exactly one of `--from-file` or `--content` is required; passing both, or neither, is a
   parse error (exit 1) before any network call.
-- `--from-file -` reads `content` from stdin, enabling get-transform-set pipelines.
+- `--from-file -` reads `content` from stdin.
 - Content over 250,000 characters is rejected client-side before the round-trip with the
   observed character count in the error.
 - Content that ends inside a code block or HTML block that is never closed is refused by the
   server with `400` (exit 1).
-- Optimistic concurrency is handled internally: the CLI reads the level, then sends the save with
-  `If-Match: <etag>`. Agents and scripts never touch ETag headers directly. That ETag protects
-  only `set`'s own read-then-write, not an earlier `get`: in a `get | <transform> | set`
-  pipeline, a save another writer makes after the `get` and before `set` reads the level is
-  overwritten with no 412.
-- On HTTP 412, the CLI exits 1 with a stderr line naming who saved the level since it was read,
-  and when:
-  `error: concurrent modification: {updated_by} saved {label} preferences at {updated_at}, after
-  this command read them; re-run to refresh`, where `{label}` is `organization`, `<name> project`,
-  or `<owner/name> repository`. When the server does not name the writer, the line reads
-  `error: concurrent modification: another writer updated {label} preferences between read and
-  write; re-run to refresh`. Detect a conflict by checking that stderr contains
-  `concurrent modification:`; the line starts with the `error: ` label. A 412 means someone else
-  just saved, so re-sending the same content would overwrite their save. Re-read the level with
-  `get --content-only`, re-apply the change to that content (or re-author against it), then
-  `set` again.
-- A caller who may not edit the level exits 5 without sending the save (see [Access](#access)).
+- `--if-match <etag>` saves only if the level is still the version `etag` names: pass the `etag`
+  of the `get --json` the new content was written from. The CLI sends it as `If-Match` without
+  reading the level itself, so a save anyone made since that `get` answers 412 and nothing is
+  written. The value must be the `etag` as printed, double quotes included, and from a `get` of the
+  same level by the same caller; anything not shaped like an `etag` exits 1 before any request.
+- Without `--if-match`, `set` reads the level and sends that read's ETag, which guards only `set`'s
+  own read-then-write. Use it only to replace a level outright, with content written without
+  regard to what the level held.
+- On HTTP 412, the CLI exits 1 with a stderr line, where `{label}` is `organization`,
+  `<name> project`, or `<owner/name> repository`:
+  - with `--if-match`: `error: concurrent modification: {label} preferences no longer match the
+    --if-match ETag; {updated_by} saved them last, at {updated_at}; get them again and redo the
+    edit`. The `; {updated_by} saved them last, at {updated_at}` part is absent when the server
+    does not name the writer, such as when the level has still never been saved.
+  - without it: `error: concurrent modification: {updated_by} saved {label} preferences at
+    {updated_at}, after this command read them; re-run to refresh`, or, when the server does not
+    name the writer, `error: concurrent modification: another writer updated {label} preferences
+    between read and write; re-run to refresh`.
+
+  Detect a conflict by checking that stderr contains `concurrent modification:`; the line starts
+  with the `error: ` label. A 412 almost always means someone else saved. Run `get --json` again,
+  re-apply the change to its `content` (or re-author against it), then `set --if-match` its new
+  `etag`. Re-sending the same content without `--if-match` would overwrite their save, and the
+  same `--if-match` fails again.
+- A caller who may not edit the level exits 5 (see [Access](#access)): without `--if-match`
+  before sending the save, with it when the server refuses the save.
 - On success, output mirrors `get` (default header + body in text mode, full record in JSON
-  mode).
+  mode), except that the JSON carries no `etag`: the server sends none with a save, so the next
+  edit starts from a new `get --json`.
+
+## Editing a level
+
+Edit a level as one read, then one guarded save:
+
+1. `pixee <level> preferences get --json`, keeping its `content` (absent on a never-saved level)
+   and its `etag`. Extract the content with `jq -j '.content // ""'`, which writes it
+   byte-for-byte; `jq -r` appends a newline.
+2. Edit that content, however long it takes: by a script, by an agent, or by a person in an editor.
+3. `pixee <level> preferences set --from-file <edited> --if-match <etag>`.
+4. On a concurrent-modification error, start again from step 1 with the other writer's save.
+
+`--if-match` makes the 412 cover the whole edit: a save made by anyone after step 1, in the web
+app or the CLI, fails step 3 and writes nothing, instead of being overwritten.
 
 ## pixee \<level\> preferences history
 
@@ -215,6 +246,7 @@ the admin group, and the deployment's shared API key, which the operator sets an
 admin. The same holds for `regenerate`. A `set` or `regenerate` without permission exits 5, with
 `You can't edit <label> preferences: the server offers no replace template for this caller.` or
 `You can't regenerate these preferences: the server offers no create template for this caller.`
+`set --if-match` does not read the level first, so it exits 5 with the server's refusal instead.
 Anyone signed in can `get`, `history`, and `preview`.
 
 ## Writing statements
@@ -326,32 +358,37 @@ Prefer Spring NamedParameterJdbcTemplate with :namedParameters.
 EOF
 )"
 
-# Apply an edit command to the latest content and save the result. On a concurrent-modification
-# conflict, re-read and re-apply the edit instead of overwriting the save that caused the 412; fail
-# on anything else. A save landing between the `get` and `set`'s own read is still overwritten.
+# Apply an edit command to the level and save the result only if nobody saved since the read. On a
+# concurrent-modification conflict, re-read and re-apply the edit instead of overwriting the save
+# that caused the 412; fail on anything else.
 edit_org_preferences() {
-  local doc err; doc=$(mktemp); err=$(mktemp)
+  local level doc err; level=$(mktemp); doc=$(mktemp); err=$(mktemp)
   for attempt in 1 2 3; do
-    pixee organization preferences get --content-only >"$doc" || break
+    pixee organization preferences get --json >"$level" || break
+    jq -j '.content // ""' "$level" >"$doc" || break
     "$@" <"$doc" >"$doc.edited" || break
-    if pixee organization preferences set --from-file "$doc.edited" 2>"$err"; then
-      rm -f "$doc" "$doc.edited" "$err"; return 0
+    if pixee organization preferences set --from-file "$doc.edited" \
+      --if-match "$(jq -r .etag "$level")" 2>"$err"; then
+      rm -f "$level" "$doc" "$doc.edited" "$err"; return 0
     fi
     grep -q 'concurrent modification:' "$err" || break
   done
-  cat "$err" >&2; rm -f "$doc" "$doc.edited" "$err"; return 1
+  cat "$err" >&2; rm -f "$level" "$doc" "$doc.edited" "$err"; return 1
 }
 edit_org_preferences sed 's/old-vendor/new-vendor/g'
 
-# Replace a project's preferences, which apply to every repository in the project
+# Replace a project's preferences outright, which apply to every repository in the project
 pixee project preferences set "Payments" --from-file ./payments-preferences.md
 
-# Add a statement to one repository's own preferences: read the level, append, save the full
-# result. Chain the steps so a failed read stops the flow instead of saving only the new statement
-pixee repo preferences get --content-only pixee/pixee-platform >./repo-preferences.md \
+# Add a statement to one repository's own preferences: read the level, append, and save the full
+# result guarded by the read's etag. Chain the steps so a failed read stops the flow instead of
+# saving only the new statement
+pixee repo preferences get --json pixee/pixee-platform >./repo-level.json \
+  && jq -j '.content // ""' ./repo-level.json >./repo-preferences.md \
   && printf '\n\n%s\n' "ESAPI is not compatible with this repository; use our internal FooBar library to mitigate path traversal." \
     >>./repo-preferences.md \
-  && pixee repo preferences set pixee/pixee-platform --from-file ./repo-preferences.md
+  && pixee repo preferences set pixee/pixee-platform --from-file ./repo-preferences.md \
+    --if-match "$(jq -r .etag ./repo-level.json)"
 
 # List a repository's saved versions, then print version 1
 pixee repo preferences history pixee/pixee-platform
@@ -374,7 +411,8 @@ pixee repo preferences regenerate pixee/pixee-platform
   or an internal docs repo) and push with `--from-file`. Reserve `--content` for one-liners
   and shell heredocs that are meant to replace the whole level, such as a first save to an empty
   one. Pushing a file replaces the level, including any edit made since in the web app, so unless
-  that file is the level's only source, start from `get --content-only` and carry over such edits.
+  that file is the level's only source, edit the level as [Editing a level](#editing-a-level)
+  describes and carry over such edits.
 - Use `--content-only` when piping into editors, diffs, or `less`. Use `--output json` for
   programmatic inspection and HAL traversal.
 - Put each rule at the least specific level it holds for: organization-wide rules in the
@@ -386,13 +424,13 @@ pixee repo preferences regenerate pixee/pixee-platform
   MCP-connected knowledge bases), extract only the behavioral decisions described in
   [Preferences or coding guidelines?](#preferences-or-coding-guidelines); recommend uploading
   long-form standards as coding guidelines instead of summarizing them. Draft the candidate
-  document from the level's current content (`get --content-only`), keeping that content as the
-  baseline, and route it through a human owner if the agent does not have authority to set policy
-  at that level. Once approved, re-read the level and diff it against the baseline: any difference
-  is another writer's save, so carry it into the draft, then push the full result via
-  `--from-file`.
+  document from the level's current `content` (`get --json`), keeping that read's `etag`, and
+  route it through a human owner if the agent does not have authority to set policy at that level.
+  Once approved, push the full result via `--from-file` with `--if-match` that `etag`. A 412 means
+  another writer saved since the draft began: re-read the level, carry their change into the
+  draft, and save with the new `etag`.
 - Treat HTTP 412 as expected when multiple agents or humans edit concurrently. It means someone
-  saved the level after `set` read it, and the message names who. Never re-send the same content:
-  re-read with `get --content-only`, re-apply the change (or re-author against the latest
-  content), then `set`. Don't retry other failures: an unclosed block (`400`) or a missing
-  permission (exit 5) fails the same way every time.
+  saved the level after the read the save was based on, and the message names who saved last. Never re-send
+  the same content: re-read with `get --json`, re-apply the change (or re-author against the
+  latest content), then `set --if-match` the new `etag`. Don't retry other failures: an unclosed
+  block (`400`) or a missing permission (exit 5) fails the same way every time.
