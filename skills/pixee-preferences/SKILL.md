@@ -367,18 +367,20 @@ EOF
 # Apply an edit command to the level and save the result only if nobody saved since the read. On a
 # concurrent-modification conflict, re-read and re-apply the edit instead of overwriting the save
 # that caused the 412; fail on anything else. A server from before ISS-9320 prints no etag for a
-# never-saved organization level, so that first save falls back to a plain `set`.
+# never-saved organization level, so that first save falls back to a plain `set`, which guards only
+# its own read and write: a save made between the `get` and the `set` is overwritten.
 edit_org_preferences() {
-  local level doc err etag guard; level=$(mktemp); doc=$(mktemp); err=$(mktemp)
+  local level doc err etag; level=$(mktemp); doc=$(mktemp); err=$(mktemp)
   for attempt in 1 2 3; do
     pixee organization preferences get --json >"$level" || break
     jq -j '.content // ""' "$level" >"$doc" || break
     etag=$(jq -r '.etag // empty' "$level") || break
-    guard=(); [ -n "$etag" ] && guard=(--if-match "$etag")
     "$@" <"$doc" >"$doc.edited" || break
-    if pixee organization preferences set --from-file "$doc.edited" "${guard[@]}" 2>"$err"; then
-      rm -f "$level" "$doc" "$doc.edited" "$err"; return 0
-    fi
+    if [ -n "$etag" ]; then
+      pixee organization preferences set --from-file "$doc.edited" --if-match "$etag" 2>"$err"
+    else
+      pixee organization preferences set --from-file "$doc.edited" 2>"$err"
+    fi && { rm -f "$level" "$doc" "$doc.edited" "$err"; return 0; }
     grep -q 'concurrent modification:' "$err" || break
   done
   cat "$err" >&2; rm -f "$level" "$doc" "$doc.edited" "$err"; return 1
