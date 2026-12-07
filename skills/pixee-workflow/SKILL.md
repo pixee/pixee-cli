@@ -24,8 +24,9 @@ metadata:
 > them as `name<TAB>id` lines, so retry with one of those. `pixee project list --name <pattern>`
 > lists projects with their ids. Older binaries predate project workflows: `create --project`
 > fails with `required option '--repo <name-or-uuid>' not specified`, `list --project` with
-> `unknown option '--project'`, and `--unset branch` as an unknown field. Either means upgrade the
-> CLI (see `pixee-shared`), not fall back to one workflow per repository.
+> `unknown option '--project'`, and `--unset branch` as an unknown field. Any of these means
+> upgrade the CLI (see `pixee-shared`), not fall back to one workflow per repository. A server too
+> old to serve run history answers `view --expand runs` with a 405.
 
 `pixee workflow` manages Pixee workflows: list, view, create, update, run, and delete. A
 **repository workflow** is defined on one repository and runs on it, while a **project workflow**
@@ -37,7 +38,8 @@ A repository and its project that both have a workflow for the same tool and bra
 scan twice. Compare what each workflow matches, not its branch text: an omitted branch (the
 default branch), `*`, and the default branch's literal name all match scans on the default branch.
 So to give every repository in a project the same workflow, create one project workflow with
-`--project`, not one per repository, and delete the repository workflows it replaces.
+`--project`, not one per repository. Then retire the repository workflows it replaces, following
+[Replacing repository workflows](#replacing-repository-workflows-with-a-project-workflow).
 
 ## pixee workflow list
 
@@ -46,8 +48,12 @@ pixee workflow list [--repo <name-or-uuid> | --project <name-or-uuid>]
 ```
 
 - `--repo` lists that repository's own workflows. The project workflows that also run on it are
-  not included; list them with `--project`. To find a repository's project, look for the
-  repository in `pixee project list --embed items.repositories --json`.
+  not included; list them with `--project`. To find a repository's project, run
+  `pixee repo view <repo-uuid> --expand project-membership --json`: the project's UUID is the
+  last path segment of `_embedded["project-membership"]._links.project.href`, and passes to
+  `--project`. When the repository is in no project, that command prints nothing and exits 3, as
+  it does for an unknown repository UUID. Without `--json`, the repository's fields print before
+  the not-found error, which tells the two apart.
 - `--project` lists the project's workflows.
 - Neither flag lists every repository workflow, on every repository. Project workflows are not
   included.
@@ -79,8 +85,8 @@ omits.
 
 - `--expand <relation>` — **repeatable**. Follow one of the workflow's `_links` and render it
   inline. The `Expand:` line names the relations on offer; `project` or `repository` renders the
-  owner. `runs` is listed too; a server that accepts only `POST` there answers expanding it with
-  a 405.
+  owner, and `runs` renders the workflow's run history. A project workflow's runs span its
+  project's repositories, each run with its own repository.
 
 A non-existent UUID returns the standard not-found error and exits 3.
 
@@ -194,8 +200,11 @@ single manual run.
 On a project workflow, the server accepts the run (`202`) and starts it on each repository in the
 project in the background, and the CLI prints
 `Started run of workflow <id> on each repository in its project`. A repository the run skips, such
-as one without the workflow's branch, gets no run. On a repository workflow it prints
-`Started run of workflow <id>`. A disabled workflow cannot be run, at either level.
+as one without the workflow's branch, gets no run. To follow a project run, check
+`pixee workflow view <id> --expand runs`, which lists each repository's run as it starts, newest
+first. It follows every page of the workflow's history, so stop early, e.g. pipe it to `head`. On a
+repository workflow it prints `Started run of workflow <id>`. A disabled workflow cannot be run, at
+either level.
 
 No flags. No `--repo` or `--project` flag — the workflow UUID disambiguates by itself.
 
@@ -207,6 +216,29 @@ pixee workflow delete <workflow-id>
 
 `<workflow-id>` is the workflow's UUID (shown in the `id` column of `pixee workflow list`). No
 `--repo` or `--project` flag — deletion targets the workflow ID directly, at either level.
+
+Deleting a workflow does not close the fix pull requests it opened: they stay open and are no
+longer refreshed.
+
+## Replacing repository workflows with a project workflow
+
+After creating a project workflow, retire the repository workflows it makes redundant. Do not
+delete them all at once:
+
+1. List both levels: `pixee workflow list --project <project> --json`, and
+   `pixee workflow list --repo <repo-uuid> --json` for each repository in the project.
+   `pixee repo list --project <project-uuid> --include-uninstalled --json` lists them all; pass
+   each row's `id`, since a name does not resolve for an uninstalled repository.
+2. Treat a repository workflow as replaced only when its tool, event, and branch (for
+   `pull-request-scan`, both target and source branch) match what the project workflow matches on
+   that repository, and its action settings are equivalent: action, severity labels or scores,
+   minimum fix confidence, finding limit, and for `schedule` the cadence and start. A workflow that
+   differs in any of these does something the project workflow does not; keep it.
+3. Confirm each deletion with the user, naming the workflow and its repository, before running
+   `pixee workflow delete`.
+4. Tell the user what happens to each deleted workflow's open fix pull requests: they stay open
+   and are no longer refreshed, and the project workflow may open its own fix pull request beside
+   each one on the same branch. The old ones are theirs to close.
 
 ## Examples
 
@@ -277,7 +309,7 @@ pixee workflow run a1b2c3d4-5e6f-7a8b-9c0d-1e2f3a4b5c6d
 - For scripts, pass `--repo` and `--project` as UUIDs — stable under rename and never ambiguous.
   Names are fine for humans when the match is unique.
 - Use `--output json` (or the `--json` shorthand) when piping `workflow list` into `jq`; the
-  default text output drops fields that are not in the four-column set.
+  default text output drops fields that are not in the five-column set.
 - Keep severity filters to one mode (labels *or* scores); the CLI rejects mixed usage before the
   network call, but the failure still spends a CI cycle.
 - `update` is partial — pass only the flags that need to change. Re-sending unchanged values
