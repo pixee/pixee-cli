@@ -4,7 +4,7 @@ description: "Describe the global flags, output format, exit codes, error handli
 license: Apache-2.0
 compatibility: Requires the pixee CLI binary on PATH
 metadata:
-  version: 1.3.0
+  version: 1.4.0
   openclaw:
     category: "developer-tools"
     requires:
@@ -28,6 +28,10 @@ brew install pixee
 
 pixee --version   # prints the release version baked into the binary
 ```
+
+To upgrade a Homebrew install, run `brew upgrade pixee`. For a direct download, fetch the latest
+release's archive and `SHA256SUMS` again, verify them as below, and replace the `pixee` binary on
+your `PATH`. Check the result with `pixee --version`.
 
 When downloading an archive directly, verify it against the `SHA256SUMS` manifest published on the
 release before extracting the binary. Download the manifest into the same directory as the archive,

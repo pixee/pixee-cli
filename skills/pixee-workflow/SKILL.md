@@ -22,11 +22,13 @@ metadata:
 > (project names are unique ignoring case). A name no project equals exits 3 with
 > `No project named '<name>' found`; when some project names contain it, the error goes on to list
 > them as `name<TAB>id` lines, so retry with one of those. `pixee project list --name <pattern>`
-> lists projects with their ids. Older binaries predate project workflows: `create --project`
-> fails with `required option '--repo <name-or-uuid>' not specified`, `list --project` with
+> lists projects with their ids. This skill requires pixee 0.24.0 or later (`pixee --version`).
+> Older binaries predate project workflows: `create --project` fails with
+> `required option '--repo <name-or-uuid>' not specified`, `list --project` with
 > `unknown option '--project'`, and `--unset branch` as an unknown field. Any of these means
-> upgrade the CLI (see `pixee-shared`), not fall back to one workflow per repository. A server too
-> old to serve run history answers `view --expand runs` with a 405.
+> upgrade the CLI (`brew upgrade pixee`, or see Installation in `pixee-shared`), not fall back to
+> one workflow per repository. A server too old to serve run history answers
+> `view --expand runs` with a 405.
 
 `pixee workflow` manages Pixee workflows: list, view, create, update, run, and delete. A
 **repository workflow** is defined on one repository and runs on it, while a **project workflow**
@@ -48,7 +50,13 @@ pixee workflow list [--repo <name-or-uuid> | --project <name-or-uuid>]
 ```
 
 - `--repo` lists that repository's own workflows. The project workflows that also run on it are
-  not included; list them with `--project`. To find a repository's project, run
+  not included. To see every workflow that runs on a repository, run
+  `pixee repo view <repo-uuid> --expand applicable-workflows --json`:
+  `_embedded["applicable-workflows"]` lists the repository's own workflows and its project's,
+  disabled ones included (check `enabled`), each with `_links.repository` or `_links.project`
+  naming its owner. A repository in no project lists only its own. A server without project
+  workflows offers no such link, and the error lists the links it does offer. To find a
+  repository's project, run
   `pixee repo view <repo-uuid> --expand project-membership --json`: the project's UUID is the
   last path segment of `_embedded["project-membership"]._links.project.href`, and passes to
   `--project`. When the repository is in no project, that command prints nothing and exits 3, as
@@ -194,17 +202,34 @@ Trigger a scheduled workflow on demand. `<workflow-id>` is the UUID shown in the
 `run` targets `schedule` workflows specifically — `new-scan` and `pull-request-scan` workflows
 fire on their own events (incoming scan, pull-request scan) and there is nothing for the agent
 to trigger manually. Pairs naturally with `pixee workflow update schedule --enabled` for the
-"re-enable, then kick off once now" flow, and with `--disabled` to suspend the cadence after a
-single manual run.
+"re-enable, then kick off once now" flow.
 
 On a project workflow, the server accepts the run (`202`) and starts it on each repository in the
 project in the background, and the CLI prints
 `Started run of workflow <id> on each repository in its project`. A repository the run skips, such
-as one without the workflow's branch, gets no run. To follow a project run, check
-`pixee workflow view <id> --expand runs`, which lists each repository's run as it starts, newest
-first. It follows every page of the workflow's history, so stop early, e.g. pipe it to `head`. On a
-repository workflow it prints `Started run of workflow <id>`. A disabled workflow cannot be run, at
-either level.
+as one without the workflow's branch, gets no run. On a repository workflow it prints
+`Started run of workflow <id>`. A disabled workflow cannot be run, at either level.
+
+To follow a run, check `pixee workflow view <id> --expand runs`. In text mode the workflow's
+fields, the `Expand:` line, and a blank line come first; the runs start after the `runs (N)` line,
+newest first, one JSON object per line carrying its `state` and its repository in
+`_links.repository`. A project workflow's runs appear as each repository's starts. The view
+follows every page of the workflow's history, so for a quick look stop early with
+`| head -n 30`, which shows only the newest runs. Stopping early only works in text mode: `--json`
+fetches every page before it prints.
+
+Disabling or deleting a workflow cuts short its runs that are still in progress, at either level.
+A run whose analysis has not finished, or whose pull request decision has not started, ends
+without opening, refreshing, or closing a fix pull request; its analysis itself still finishes. A
+run already changing its pull request finishes that change. On a project workflow, disabling or
+deleting also stops the rest of the fan-out: repositories the run has not reached yet get no run.
+So wait for a run to finish before disabling or deleting its workflow. To check, list every run
+still in progress that started at or after the time you called `run` (ISO 8601, e.g.
+`2026-12-09T16:00:00Z`):
+`pixee api '/api/v1/workflows/<id>/runs?state=in-progress&started-after=<iso8601>' --paginate`.
+For a project workflow an empty list is not enough: there is no signal that the fan-out has
+finished, and a repository it skips gets no run. Wait until the number of runs started since then
+stops growing, or ask the user before cutting the fan-out short.
 
 No flags. No `--repo` or `--project` flag — the workflow UUID disambiguates by itself.
 
@@ -235,9 +260,13 @@ delete them all at once:
    branch) match what the project workflow matches on that repository, and its action settings are
    equivalent: action, severity labels or scores, minimum fix confidence, finding limit, and for
    `schedule` the cadence and start. A workflow that differs in any of these does something the
-   project workflow does not; keep it. A disabled project workflow runs nowhere, so it replaces
-   nothing: enable it first (`pixee workflow update <event> <id> --enabled`) or keep the repository
-   workflows.
+   project workflow does not; keep it. That includes a repository workflow that matches more
+   branches than the project workflow, such as a `new-scan` on `*` beside a project workflow with
+   no branch, which covers only the default branch. Both still analyze the default branch's
+   scans, so tell the user about that overlap; narrowing the repository workflow's branch is
+   theirs to decide. A disabled project workflow runs nowhere, so
+   it replaces nothing: enable it first (`pixee workflow update <event> <id> --enabled`) or keep
+   the repository workflows.
 3. Confirm each deletion with the user, naming the workflow and its repository, before running
    `pixee workflow delete`.
 4. Tell the user what happens to each deleted workflow's open fix pull requests: they stay open
@@ -256,11 +285,11 @@ pixee workflow view a1b2c3d4-5e6f-7a8b-9c0d-1e2f3a4b5c6d
 # Pull the full HAL body to see the event-specific configuration
 pixee workflow view a1b2c3d4-5e6f-7a8b-9c0d-1e2f3a4b5c6d --json | jq '{event, action, tool}'
 
-# Daily scheduled scan, patching high/critical Sonar findings on the default branch
+# Daily scheduled scan, patching high/blocker Sonar findings on the default branch
 pixee workflow create schedule \
   --cadence daily \
   --repo pixee/pixee-platform \
-  --tool sonar --action create-patch --severity-labels high,critical
+  --tool sonar --action create-patch --severity-labels high,blocker
 
 # Patch every incoming scan on any release branch
 pixee workflow create new-scan \
