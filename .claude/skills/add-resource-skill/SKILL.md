@@ -1,13 +1,13 @@
 ---
 name: add-resource-skill
-description: Authors a new skills.sh-formatted skill for the pixee CLI under skills/pixee-<noun>/SKILL.md. Trigger on requests like "add a resource skill", "write a skill for pixee X", "author a pixee skill", or "publish a skill for the new Y subcommand". Captures pixee-specific conventions (one skill per sub-command with a shared prerequisite, frontmatter schema, picker-friendly descriptions, HAL-first doctrine, sibling cross-references) and defers to /mattpocock-skills:writing-for-agents for general skill-writing craft. Also covers updates to existing skills under skills/pixee-*.
+description: Authors a new skills.sh-formatted skill for the pixee CLI under skills/pixee-<noun>/SKILL.md. Trigger on requests like "add a resource skill", "write a skill for pixee X", "author a pixee skill", or "publish a skill for the new Y subcommand". Captures pixee-specific conventions (one skill per sub-command with a shared prerequisite, frontmatter schema, picker-friendly descriptions, HAL-first doctrine, sibling cross-references) and defers to /writing-for-agents for general skill-writing craft. Also covers updates to existing skills under skills/pixee-*.
 ---
 
 # Author a Pixee CLI Resource Skill
 
 Guided authoring of a new skill under `skills/pixee-<noun>/SKILL.md`. This repo distributes the skills that teach coding agents (Claude Code, Codex, others) to drive the `pixee` binary. Consistency across siblings is load-bearing for discoverability and the skills.sh install picker.
 
-For general skill-writing craft (information hierarchy, completion criteria, leading words, pruning), load `/mattpocock-skills:writing-for-agents` before you draft or edit; `.claude/settings.json` enables its plugin for this repo. This skill layers pixee conventions on top, and the pixee conventions win wherever the two disagree, notably the frontmatter `description` rules below. If that plugin is unavailable, a one-paragraph refresher: a SKILL.md is a Markdown file with YAML frontmatter; the agent holds the `description` in context on every turn and reads the body only once the skill fires, so spend the fewest words on the description; keep each fact in one place; cut any sentence that leaves the agent's behavior unchanged; state the target behavior rather than a prohibition.
+For general skill-writing craft (information hierarchy, completion criteria, leading words, pruning), load `/writing-for-agents` before you draft or edit; an agent without that command reads [`.claude/skills/writing-for-agents/SKILL.md`](../writing-for-agents/SKILL.md). This skill layers pixee conventions on top, and the pixee conventions win wherever the two disagree, notably the frontmatter `description` rules below.
 
 ## Pixee context you must know
 
