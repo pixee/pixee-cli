@@ -229,11 +229,15 @@ delete them all at once:
    `pixee workflow list --repo <repo-uuid> --json` for each repository in the project.
    `pixee repo list --project <project-uuid> --include-uninstalled --json` lists them all; pass
    each row's `id`, since a name does not resolve for an uninstalled repository.
-2. Treat a repository workflow as replaced only when its tool, event, and branch (for
-   `pull-request-scan`, both target and source branch) match what the project workflow matches on
-   that repository, and its action settings are equivalent: action, severity labels or scores,
-   minimum fix confidence, finding limit, and for `schedule` the cadence and start. A workflow that
-   differs in any of these does something the project workflow does not; keep it.
+2. Treat a repository workflow as replaced only when the project workflow is enabled (its
+   `enabled` field is `true` in `pixee workflow list --project <project> --json`) and the
+   repository workflow's tool, event, and branch (for `pull-request-scan`, both target and source
+   branch) match what the project workflow matches on that repository, and its action settings are
+   equivalent: action, severity labels or scores, minimum fix confidence, finding limit, and for
+   `schedule` the cadence and start. A workflow that differs in any of these does something the
+   project workflow does not; keep it. A disabled project workflow runs nowhere, so it replaces
+   nothing: enable it first (`pixee workflow update <event> <id> --enabled`) or keep the repository
+   workflows.
 3. Confirm each deletion with the user, naming the workflow and its repository, before running
    `pixee workflow delete`.
 4. Tell the user what happens to each deleted workflow's open fix pull requests: they stay open
