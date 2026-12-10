@@ -227,9 +227,13 @@ So wait for a run to finish before disabling or deleting its workflow. To check,
 still in progress that started at or after the time you called `run` (ISO 8601, e.g.
 `2026-12-09T16:00:00Z`):
 `pixee api '/api/v1/workflows/<id>/runs?state=in-progress&started-after=<iso8601>' --paginate`.
-For a project workflow an empty list is not enough: there is no signal that the fan-out has
-finished, and a repository it skips gets no run. Wait until the number of runs started since then
-stops growing, or ask the user before cutting the fan-out short.
+`--paginate` prints every page's runs as one JSON array, `[]` when none match. For a project
+workflow an empty list is not enough: there is no signal that the fan-out has finished, and a
+repository it skips gets no run. Count every run started since then, finished or not, by leaving
+out `state`:
+`pixee api '/api/v1/workflows/<id>/runs?started-after=<iso8601>' --paginate | jq length`. Wait
+until that count stops growing and the `in-progress` list is empty, or ask the user before
+cutting the fan-out short.
 
 No flags. No `--repo` or `--project` flag — the workflow UUID disambiguates by itself.
 
