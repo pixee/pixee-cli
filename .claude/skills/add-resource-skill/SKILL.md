@@ -1,6 +1,8 @@
 ---
 name: add-resource-skill
 description: Authors a new skills.sh-formatted skill for the pixee CLI under skills/pixee-<noun>/SKILL.md. Trigger on requests like "add a resource skill", "write a skill for pixee X", "author a pixee skill", or "publish a skill for the new Y subcommand". Captures pixee-specific conventions (one skill per sub-command with a shared prerequisite, frontmatter schema, picker-friendly descriptions, HAL-first doctrine, sibling cross-references) and defers to /writing-for-agents for general skill-writing craft. Also covers updates to existing skills under skills/pixee-*.
+metadata:
+  internal: true
 ---
 
 # Author a Pixee CLI Resource Skill
